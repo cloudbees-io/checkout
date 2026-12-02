@@ -82,3 +82,35 @@ func Test_findEventContext(t *testing.T) {
 	ref, _ := getStringFromMap(cfg.eventContext, "ref")
 	require.Equal(t, "refs/heads/main", ref)
 }
+
+func TestMergeCloneURL(t *testing.T) {
+	// The merge binary only merges when its clone URL equals the event's repositoryUrl exactly. Bitbucket Cloud PR events
+	// carry the URL with ".git", so a repository input without it silently skipped the merge.
+	const eventURL = "https://bitbucket.org/acme/app.git"
+
+	cfgFor := func(repository string, eventContext map[string]interface{}) *Config {
+		cloneURL, err := normalizeRepositoryURL(repository, false)
+		require.NoError(t, err)
+
+		return &Config{Repository: repository, repositoryCloneURL: cloneURL, eventContext: eventContext}
+	}
+	event := map[string]interface{}{"repositoryUrl": eventURL}
+
+	for _, tc := range []struct {
+		name       string
+		repository string
+		event      map[string]interface{}
+		want       string
+	}{
+		{name: "input without .git uses the event URL", repository: "https://bitbucket.org/acme/app", event: event, want: eventURL},
+		{name: "input with .git uses the event URL", repository: eventURL, event: event, want: eventURL},
+		{name: "other repository is left alone", repository: "https://bitbucket.org/acme/other", event: event, want: "https://bitbucket.org/acme/other"},
+		{name: "no event context is left alone", repository: "https://bitbucket.org/acme/app", event: nil, want: "https://bitbucket.org/acme/app"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := cfgFor(tc.repository, tc.event)
+
+			require.Equal(t, tc.want, cfg.mergeCloneURL(cfg.repositoryCloneURL))
+		})
+	}
+}
