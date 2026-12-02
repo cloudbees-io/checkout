@@ -580,7 +580,7 @@ func (cfg *Config) doLocalMerge(cli *git.GitCLI, repositoryURL string, credsHelp
 		commitRef = cfg.Ref
 	}
 
-	cmdOut, err := cli.Merge(repositoryURL, commitRef, cfg.FetchDepth, credsHelperCmd)
+	cmdOut, err := cli.Merge(cfg.mergeCloneURL(repositoryURL), commitRef, cfg.FetchDepth, credsHelperCmd)
 	if err != nil {
 		return "", fmt.Errorf("failed to call the merge binary: %w", err)
 	}
@@ -978,4 +978,18 @@ func prepareExistingDirectory(cli *git.GitCLI, repositoryPath string, repository
 		return nil
 	}
 	return nil
+}
+
+// mergeCloneURL returns the clone URL to hand to the merge binary. The binary only merges when it equals the event's
+// repositoryUrl exactly (otherwise it silently does nothing), while the repository input may differ from it in
+// ways that don't matter to git, e.g. a missing ".git" suffix. For the workflow repository use the event's own URL.
+func (cfg *Config) mergeCloneURL(repositoryURL string) string {
+	if !cfg.isWorkflowRepository(cfg.eventContext) {
+		return repositoryURL
+	}
+	if eventURL, found := getStringFromMap(cfg.eventContext, "repositoryUrl"); found && eventURL != "" {
+		return eventURL
+	}
+
+	return repositoryURL
 }
